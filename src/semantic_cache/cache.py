@@ -46,3 +46,30 @@ class SemanticCache:
         self._semantic_hits = 0
         self._misses = 0
         self._evictions = 0
+
+    def _purge_expired(self) -> None:
+        if self.ttl_sec is None:
+            return
+        now = self._clock()
+        expired = [k for k, v in self._entries.items() if (now - v.created_at) >= self.ttl_sec]
+        for k in expired:
+            del self._entries[k]
+
+    def put(self, prompt: str, response: str, namespace: str = "default") -> str:
+        self._purge_expired()
+        norm = normalize_prompt(prompt)
+        key = _hash_key(norm, namespace)
+        entry = CacheEntry(
+            key=key,
+            prompt=norm,
+            response=response,
+            vector=embed_prompt(norm),
+            created_at=self._clock(),
+        )
+        if key in self._entries:
+            self._entries.move_to_end(key)
+        self._entries[key] = entry
+        while len(self._entries) > self.max_entries:
+            self._entries.popitem(last=False)
+            self._evictions += 1
+        return key
