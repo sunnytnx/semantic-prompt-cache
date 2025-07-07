@@ -115,3 +115,24 @@ class SemanticCache:
             misses=self._misses,
             evictions=self._evictions,
         )
+
+    def save_json(self, path: str | Path) -> None:
+        self._purge_expired()
+        data = [
+            {"key": e.key, "prompt": e.prompt, "response": e.response, "vector": e.vector}
+            for e in self._entries.values()
+        ]
+        Path(path).write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+    def load_json(self, path: str | Path) -> int:
+        items = json.loads(Path(path).read_text(encoding="utf-8"))
+        now = self._clock()
+        for item in items:
+            self._entries[item["key"]] = CacheEntry(
+                key=item["key"],
+                prompt=item["prompt"],
+                response=item["response"],
+                vector=item["vector"],
+                created_at=now,
+            )
+        return len(items)
