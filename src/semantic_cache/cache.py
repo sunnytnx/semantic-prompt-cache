@@ -73,3 +73,45 @@ class SemanticCache:
             self._entries.popitem(last=False)
             self._evictions += 1
         return key
+
+    def get(self, prompt: str, namespace: str = "default") -> CacheLookup:
+        self._purge_expired()
+        norm = normalize_prompt(prompt)
+        key = _hash_key(norm, namespace)
+        if key in self._entries:
+            entry = self._entries[key]
+            entry.hits += 1
+            self._entries.move_to_end(key)
+            self._exact_hits += 1
+            return CacheLookup(hit=True, tier="exact", response=entry.response, similarity=1.0)
+
+        q_vec = embed_prompt(norm)
+        best_key: str | None = None
+        best_sim = -1.0
+        for k, entry in self._entries.items():
+            sim = cosine(q_vec, entry.vector)
+            if sim > best_sim:
+                best_sim = sim
+                best_key = k
+
+        if best_key is not None and best_sim >= self.similarity_threshold:
+            entry = self._entries[best_key]
+            entry.hits += 1
+            self._entries.move_to_end(best_key)
+            self._semantic_hits += 1
+            return CacheLookup(
+                hit=True, tier="semantic", response=entry.response, similarity=round(best_sim, 4)
+            )
+
+        self._misses += 1
+        return CacheLookup(hit=False, tier="miss", response=None, similarity=max(0.0, round(best_sim, 4)))
+
+    def stats(self) -> CacheStats:
+        self._purge_expired()
+        return CacheStats(
+            size=len(self._entries),
+            exact_hits=self._exact_hits,
+            semantic_hits=self._semantic_hits,
+            misses=self._misses,
+            evictions=self._evictions,
+        )
