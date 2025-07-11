@@ -18,3 +18,19 @@ def test_exact_and_semantic_cache_hits() -> None:
     assert normalize_prompt(" a   b ") == "a b"
 
 
+def test_lru_eviction_and_ttl_expiry() -> None:
+    now = [0.0]
+    cache = SemanticCache(max_entries=2, similarity_threshold=0.99, ttl_sec=10.0, clock=lambda: now[0])
+    cache.put("first prompt", "r1")
+    cache.put("second prompt", "r2")
+    # Touch first so second becomes LRU
+    assert cache.get("first prompt").hit
+    cache.put("third prompt", "r3")
+    st = cache.stats()
+    assert st.evictions == 1
+    assert not cache.get("second prompt").hit
+
+    now[0] = 15.0
+    assert cache.stats().size == 0
+    with pytest.raises(CacheError):
+        SemanticCache(max_entries=0)
