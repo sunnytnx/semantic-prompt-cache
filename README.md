@@ -8,3 +8,9 @@ Two-tier LLM response cache combining O(1) SHA-256 exact lookup with cosine sema
 - **Tier 2 (Semantic Match)**: Hashed n-gram embedding cosine lookup above `similarity_threshold`.
 - **Eviction & Expiry**: Strict LRU ordering (`OrderedDict`) plus injectable clock TTL invalidation.
 - **Hit-Rate Metrics**: Tracks exact hits, semantic hits, misses, and evictions.
+## Usage
+
+```bash
+python3 examples/quickstart.py
+pytest -v
+```
